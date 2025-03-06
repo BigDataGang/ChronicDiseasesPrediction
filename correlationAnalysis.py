@@ -33,7 +33,7 @@ correlation_results = pd.DataFrame(index=disease_columns, columns=selected_featu
 # Compute correlation for each disease
 for disease in disease_columns:
     df_filtered = df[selected_features + [disease]] # Filter dataset with selected columns
-    correlation_matrix = df_filtered.corr() # Compute correlation matrix
+    correlation_matrix = df_filtered.corr(method="spearman") # Compute correlation matrix
     # Extract correlation with disease columns
     disease_corr = correlation_matrix[[disease]]
 
