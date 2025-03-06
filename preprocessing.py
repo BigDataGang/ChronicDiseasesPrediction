@@ -1,13 +1,11 @@
 import pandas as pd
 import pyreadstat
 
-# Replace with your actual file path
+# Load the SAS file
 file_path = r"D:\SFU\CMPT 733 Big Data2\final project\ADULT SAS\adult.sas7bdat"
-
-# Load SAS file into a Pandas DataFrame
 df, meta = pyreadstat.read_sas7bdat(file_path)
 
-# Example: List of feature columns to include
+# List of feature columns
 selected_features = [
     "AC117V2", "AC118V2", "AC174", "AC207", "AC208", "AC209", "AC212", "AC81C",
     "AD13V2", "AD32_P1", "AE15", "AE15A", "AE2V2", "AE7V2", "AE_FRUITV2", "AE_VEGIV2", "AF81",
@@ -26,45 +24,25 @@ selected_features = [
     "WHOBMI", "WRKST_P1"
 ]
 
-# Example: List of disease columns
+# List of disease columns
 disease_columns = ["AB154", "AB17", "AB22V2", "AB29V2", "AB34"]
 
+# Initialize an empty DataFrame to store correlation results
+correlation_results = pd.DataFrame(index=disease_columns, columns=selected_features)
+
+# Compute correlation for each disease
 for disease in disease_columns:
-
-    print(f"disease:{disease}")
-    # Filter dataset with selected columns
-    df_filtered = df[selected_features + [disease]]
-
-    # Compute correlation matrix
-    correlation_matrix = df_filtered.corr()
-
+    df_filtered = df[selected_features + [disease]] # Filter dataset with selected columns
+    correlation_matrix = df_filtered.corr() # Compute correlation matrix
     # Extract correlation with disease columns
     disease_corr = correlation_matrix[[disease]]
 
     # Drop disease columns themselves (if present)
     disease_corr = disease_corr.drop(index=disease, errors="ignore")
 
-    # Compute mean absolute correlation for ranking
-    top_features = disease_corr.abs().mean(axis=1).sort_values(ascending=False)
+    correlation_results.loc[disease] = disease_corr[disease]
 
-    print(top_features)
-    print("")
-
-# # Display top 30 correlated features
-# import ace_tools as tools
-# tools.display_dataframe_to_user(name="Top Correlated Features", dataframe=top_features.head(30).to_frame())
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+pd.set_option('display.max_columns', None)
+pd.set_option('display.width', 1000)  # Increase width to prevent line breaks
+# Display the final DataFrame
+print(correlation_results)
