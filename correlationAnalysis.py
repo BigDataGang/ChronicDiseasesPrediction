@@ -7,7 +7,7 @@ df, meta = pyreadstat.read_sas7bdat(file_path)
 
 # List of feature columns
 selected_features = [
-    "AC117V2", "AC118V2", "AC174", "AC207", "AC208", "AC209", "AC212", "AC81C",
+    "AC117V2", "AC118V2", "AC174", "AC207", "AC208", "AC209", "AB150","AC212", "AC81C",
     "AD13V2", "AD32_P1", "AE15", "AE15A", "AE2V2", "AE7V2", "AE_FRUITV2", "AE_VEGIV2", "AF81",
     "AJ169V3", "AJ235", "AJ236", "AJ241", "AJ29", "AJ30", "AJ31", "AJ32", "AJ33", "AJ34",
     "AK1", "AK139_1", "AK139_2", "AK139_3", "AK139_4", "AK20_P1", "AK7_P1V2", "AKWKLNG", "AM1",
