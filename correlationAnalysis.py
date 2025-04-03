@@ -2,7 +2,7 @@ import pandas as pd
 import pyreadstat
 
 # Load the SAS file
-file_path = r"D:\SFU\CMPT 733 Big Data2\final project\ADULT SAS\adult.sas7bdat"
+file_path = 'adult_2023_sas/adult.sas7bdat'
 df, meta = pyreadstat.read_sas7bdat(file_path)
 
 # List of feature columns
@@ -16,7 +16,7 @@ selected_features = [
     "FLAVTOB", "FLAVTOB2", "ESMKCUR", "HOUSETYPE", "HEALTHHARM", "AQ1", "AQ12", "AQ13", "AQ14",
     "AQ15", "AQ25V2", "AQ28", "LATIN2TP", "MARCUR", "MAREXPOSE", "MARIT", "MARIT2", "MARIT_45",
     "MARTYPEV2", "MAR_BLUNTV2", "MAR_DABV2", "MAR_DRINKV2", "MAR_EATV2", "MAR_SMKV2", "MAR_VAPV2",
-    "MASK_VAX", "MENA", "MJMETHOD_P1", "MORE_VAX", "MORE_VAX2", "NONCIGPRO", "NONFLAVTOB",
+    "MASK_VAX", "MJMETHOD_P1", "MORE_VAX", "MORE_VAX2", "NONCIGPRO", "NONFLAVTOB",
     "NUMCIG", "OCCMAIN2", "OCC_FLAG3", "OMBSRR_P1", "OVRWT", "POVGWD_P1", "POVLL",
     "POVLL2_P1V2", "RACECN_P1", "RBMI", "SCND_SMK", "SMKCUR", "SMKCUR30", "SMKEXPOSE",
     "SMOKING", "SOCIAL2", "SRAGE_P1", "SREDUC", "SRSEX", "SRTENR", "STABLEHOUSE",
