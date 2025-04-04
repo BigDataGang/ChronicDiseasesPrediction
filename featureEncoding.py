@@ -1,9 +1,15 @@
-import pandas as pd
-import numpy as np
+import os
+os.environ["LOKY_MAX_CPU_COUNT"] = "4"
+
 import pyreadstat
-from sklearn.model_selection import KFold, train_test_split
-from sklearn.metrics import accuracy_score, confusion_matrix, ConfusionMatrixDisplay, roc_auc_score, roc_curve
+import numpy as np
+from sklearn.model_selection import KFold, cross_val_score, StratifiedKFold, train_test_split, GridSearchCV
+from sklearn.metrics import accuracy_score, roc_auc_score, classification_report
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
 from xgboost import XGBClassifier
+from imblearn.over_sampling import SMOTE, BorderlineSMOTE, SVMSMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
 import matplotlib.pyplot as plt
 
 # Load the SAS file
@@ -16,12 +22,13 @@ def drop_proxy_skipped(df):
     df = df.drop(df[df.AJ31 == -2].index)
     return df
 
-def drop_dont_know(df):
-    for disease in DISEASE_COLUMNS:
-        df.drop(df[df[disease] == 3.].index, inplace=True)
+def drop_dont_know(df, target_columns):
+    df = df.copy()
+    for col in target_columns:
+        df = df[df[col] != 3]
+        df[col] = df[col].replace({1: 0, 2: 1})
     return df
 
-# feature encoding
 def multi_target_encode_kfold(data, features, target, n_splits=5, seed=42):
     df = data.copy()
     kf = KFold(n_splits=n_splits, shuffle=True, random_state=seed)
@@ -39,6 +46,7 @@ def multi_target_encode_kfold(data, features, target, n_splits=5, seed=42):
         encoding_maps[feature] = df.groupby(feature)[target].mean().to_dict()
 
     return df, encoding_maps
+
 
 def preprocess_features(df, target_column):
     df = df.copy()
@@ -152,89 +160,130 @@ def preprocess_features(df, target_column):
     return df, encoding_maps
 
 
-def train_model_with_preprocessing(df, target_column, test_size=0.2, random_state=42):
-    df[target_column] = df[target_column].replace({1: 0, 2: 1})
-    df_processed, enc_maps = preprocess_features(df, target_column)
-    features = [col for col in df_processed.columns if col not in [target_column] and not col.startswith(tuple(
-        ['NUMCIG', 'AC208', 'AE15A', 'AJ29', 'AC117V2', 'SRAGE', 'RBMI', 'OCCMAIN2', 'OMBSRR_P1',
-         'HOUSETYPE'])) or col.endswith('_encoded') or col.endswith('_te') or col.endswith('_days')]
+def run_multiple_targets(df, target_list, model_func):
+    results = {}
+    for target in target_list:
+        print(f"\n================ {target} ================")
+        df_target = drop_dont_know(df, target_columns=[target])
+        try:
+            model = model_func(df_target, target)
+            results[target] = model
+        except Exception as e:
+            print(f"Error training {target}: {e}")
+    return results
+
+def cross_validate_random_forest(df, target_column, cv=5, random_state=42, smote_type='borderline'):
+    df_processed, _ = preprocess_features(df, target_column)
+    features = [col for col in df_processed.columns if col not in [target_column] and not col.startswith(tuple(['NUMCIG', 'AC208', 'AE15A', 'AJ29', 'AC117V2', 'SRAGE', 'RBMI', 'OCCMAIN2', 'OMBSRR_P1', 'HOUSETYPE'])) or col.endswith('_encoded') or col.endswith('_te') or col.endswith('_days')]
 
     df_model = df_processed[features + [target_column]].dropna()
-
     if df_model.shape[0] == 0:
-        raise ValueError("No data left after dropping missing values. Please check for excessive NaNs.")
+        raise ValueError("No data left after dropping missing values.")
 
     X = df_model.drop(columns=target_column)
     y = df_model[target_column]
 
-    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=test_size, random_state=random_state)
+    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=random_state, stratify=y)
 
-    model = XGBClassifier(use_label_encoder=False, eval_metric='logloss')
-    model.fit(X_train, y_train)
-
-    y_pred = model.predict(X_val)
-    y_prob = model.predict_proba(X_val)
-    acc = accuracy_score(y_val, y_pred)
-
-    # AUC 支持多分类自动处理
-    n_classes = len(np.unique(y))
-    if n_classes <= 2:
-        auc = roc_auc_score(y_val, y_prob[:, 1])
+    if smote_type == 'regular':
+        smote = SMOTE(random_state=random_state)
+    elif smote_type == 'borderline':
+        smote = BorderlineSMOTE(random_state=random_state)
+    elif smote_type == 'svm':
+        smote = SVMSMOTE(random_state=random_state)
     else:
-        auc = roc_auc_score(y_val, y_prob, multi_class='ovr')
+        raise ValueError("Invalid smote_type. Use 'regular', 'borderline', or 'svm'")
 
-    print(f"Validation Accuracy: {acc:.4f}")
-    print(f"Validation AUC: {auc:.4f}")
+    X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
 
-    # 混淆矩阵
-    cm = confusion_matrix(y_val, y_pred)
-    disp = ConfusionMatrixDisplay(confusion_matrix=cm)
-    disp.plot(cmap='Blues')
-    plt.title("Confusion Matrix")
-    plt.show()
+    model = RandomForestClassifier(random_state=random_state, class_weight='balanced')
+    model.fit(X_train_res, y_train_res)
 
-    # ROC 曲线（仅二分类显示）
-    if n_classes == 2:
-        fpr, tpr, thresholds = roc_curve(y_val, y_prob[:, 1])
-        plt.plot(fpr, tpr, label=f"AUC = {auc:.2f}")
-        plt.plot([0, 1], [0, 1], 'k--')
-        plt.xlabel("False Positive Rate")
-        plt.ylabel("True Positive Rate")
-        plt.title("ROC Curve")
-        plt.legend()
-        plt.grid(True)
-        plt.show()
+    y_train_pred = model.predict(X_train_res)
+    y_train_prob = model.predict_proba(X_train_res)[:, 1]
+    y_val_pred = model.predict(X_val)
+    y_val_prob = model.predict_proba(X_val)[:, 1]
 
-    return model, X_val, y_val, y_pred
+    train_acc = accuracy_score(y_train_res, y_train_pred)
+    train_auc = roc_auc_score(y_train_res, y_train_prob)
+    val_acc = accuracy_score(y_val, y_val_pred)
+    val_auc = roc_auc_score(y_val, y_val_prob)
 
-PATH = 'ADULT SAS/adult.sas7bdat'
+    print("Train Accuracy:", round(train_acc, 4), "AUC:", round(train_auc, 4))
+    print("Val Accuracy:", round(val_acc, 4), "AUC:", round(val_auc, 4))
+    print("\nTrain classification report:")
+    print(classification_report(y_train_res, y_train_pred))
+    print("\nVal classification report:")
+    print(classification_report(y_val, y_val_pred))
 
-# List of feature columns
-SELECTED_FEATURES = [
-    "AC117V2", "AC174", "AC207", "AC208", "AB150","AC212", "AC81C",
-    "AD13V2", "AD32_P1", "AE15A", "AE7V2", "AF81",
-    "AJ29", "AJ30", "AJ31", "AJ32", "AJ33", "AJ34",
-    "DSTRS12", "DSTRSYR", "DISABILITY", "BINGE30",
-    "ESMKCUR", "HOUSETYPE", "AQ1", "AQ12",
-    "MARCUR", "MAREXPOSE", "MARIT", "MARIT2", "MARIT_45",
-    "NUMCIG", "OCCMAIN2", "OMBSRR_P1",
-    "RBMI", "SMKEXPOSE",
-    "SMOKING", "SOCIAL2", "SRAGE_P1", "SRSEX",
-    "TOBCUR", "UR_CLRT4", "WGHTK_P"
-]
+    return model
 
-DISEASE_COLUMNS = ["AB154", "AB17", "AB22V2", "AB29V2", "AB34"]
+def cross_validate_xgb_depth1(df, target_column, random_state=42):
+    df_processed, _ = preprocess_features(df, target_column)
+    features = [col for col in df_processed.columns if col not in [target_column] and not col.startswith(tuple(['NUMCIG', 'AC208', 'AE15A', 'AJ29', 'AC117V2', 'SRAGE', 'RBMI', 'OCCMAIN2', 'OMBSRR_P1', 'HOUSETYPE'])) or col.endswith('_encoded') or col.endswith('_te') or col.endswith('_days')]
+
+    df_model = df_processed[features + [target_column]].dropna()
+    if df_model.shape[0] == 0:
+        raise ValueError("No data left after dropping missing values.")
+
+    X = df_model.drop(columns=target_column)
+    y = df_model[target_column]
+
+    X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=random_state, stratify=y)
+
+    smote = BorderlineSMOTE(random_state=random_state)
+    X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
+
+    model = XGBClassifier(max_depth=2, eval_metric='logloss', objective='binary:logistic', random_state=random_state)
+    model.fit(X_train_res, y_train_res)
+
+    y_train_pred = model.predict(X_train_res)
+    y_train_prob = model.predict_proba(X_train_res)[:, 1]
+    y_val_pred = model.predict(X_val)
+    y_val_prob = model.predict_proba(X_val)[:, 1]
+
+    train_acc = accuracy_score(y_train_res, y_train_pred)
+    train_auc = roc_auc_score(y_train_res, y_train_prob)
+    val_acc = accuracy_score(y_val, y_val_pred)
+    val_auc = roc_auc_score(y_val, y_val_prob)
+
+    print("Train Accuracy:", round(train_acc, 4), "AUC:", round(train_auc, 4))
+    print("Val Accuracy:", round(val_acc, 4), "AUC:", round(val_auc, 4))
+    print("\nTrain classification report:")
+    print(classification_report(y_train_res, y_train_pred))
+    print("\nVal classification report:")
+    print(classification_report(y_val, y_val_pred))
+
+    return model
+
 
 if __name__ == "__main__":
+    PATH = 'ADULT SAS/adult.sas7bdat'
+
+    # List of feature columns
+    SELECTED_FEATURES = [
+        "AC117V2", "AC174", "AC207", "AC208", "AC212", "AC81C",
+        "AD13V2", "AD32_P1", "AE15A", "AE7V2", "AF81",
+        "AJ29", "AJ30", "AJ31", "AJ32", "AJ33", "AJ34",
+        "DSTRS12", "DSTRSYR", "DISABILITY", "BINGE30",
+        "ESMKCUR", "HOUSETYPE", "AQ1", "AQ12",
+        "MARCUR", "MAREXPOSE", "MARIT", "MARIT2", "MARIT_45",
+        "NUMCIG", "OCCMAIN2", "OMBSRR_P1",
+        "RBMI", "SMKEXPOSE",
+        "SMOKING", "SOCIAL2", "SRAGE_P1", "SRSEX",
+        "TOBCUR", "UR_CLRT4", "WGHTK_P"
+    ]
+
+    DISEASE_COLUMNS = ["AB154", "AB17", "AB22V2", "AB29V2", "AB34"]
     df = load_data(PATH)
-    disease = df[DISEASE_COLUMNS]
     data = df[SELECTED_FEATURES+DISEASE_COLUMNS]
     data = drop_proxy_skipped(data)
-    data = drop_dont_know(data)
-    # 预测目标疾病
-    target = "AB154"
-    # features, encoding_maps = preprocess_features(data, target)
-    # print(features.columns)
-    model, X_val, y_val, y_pred = train_model_with_preprocessing(data, target_column=target)
+
+    run_multiple_targets(
+        data,
+        target_list=["AB154", "AB17", "AB22V2", "AB29V2", "AB34"],
+        model_func=cross_validate_xgb_depth1
+    )
+
 
 
