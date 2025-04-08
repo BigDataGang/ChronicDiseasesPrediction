@@ -59,6 +59,7 @@ const HealthAssessmentForm = () => {
 
 
   const [formData, setFormData] = useState(initialState);
+  const [isLoading, setIsLoading] = useState(false);
 
   const navigate = useNavigate();
 
@@ -71,6 +72,7 @@ const HealthAssessmentForm = () => {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setIsLoading(true);
     fetch('/api/submit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -83,10 +85,12 @@ const HealthAssessmentForm = () => {
         return res.json();
       })
       .then((data) => {
+        setIsLoading(false);
         // Navigate to the result page and pass the result and formData via state
         navigate('/result', { state: { result: data, formData } });
       })
       .catch((error) => {
+        setIsLoading(false);
         console.error('Error submitting form:', error);
         navigate('/result', { state: { result: `<p>Error: ${error.message}</p>` } });
       });
@@ -365,8 +369,19 @@ const HealthAssessmentForm = () => {
           </div>
 
 
-          <button type="submit" className="button">
-            Submit assessment
+          <button
+              type="submit"
+              className="button"
+              disabled={isLoading}
+          >
+            {isLoading ? (
+                <>
+                  <span className="mr-2">Submitting...</span>
+                  <span className="inline-block animate-spin">⚙️</span>
+                </>
+            ) : (
+                'Submit assessment'
+            )}
           </button>
         </form>
       </div>

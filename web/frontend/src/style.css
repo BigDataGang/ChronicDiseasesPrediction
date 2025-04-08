@@ -120,3 +120,8 @@
   }
 }
 
+@media (min-width: 1600px) {
+  .card {
+    max-width: 900px; /* Even larger max-width on very large screens */
+  }
+}
