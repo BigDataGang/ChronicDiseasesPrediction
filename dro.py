@@ -357,7 +357,7 @@ if __name__ == '__main__':
         fold_id += 1
 
 
-    all_fold_results = np.array(all_fold_results)  # shape: (NUM_FOLDS, 3)
+    all_fold_results = np.array(all_fold_results)  
     mean_acc = all_fold_results[:, 0].mean()
     mean_recall = all_fold_results[:, 1].mean()
     mean_precision = all_fold_results[:, 2].mean()
