@@ -71,7 +71,7 @@ def preprocess_features(df, target_column):
     }
     df['NUMCIG_encoded'] = df['NUMCIG'].map(numcig_map)
 
-    # AC208: 最近饮酒时间（距离越近值越小）
+ 
     ac208_map = {
         0: 3,  # Never
         1: 0,
@@ -101,7 +101,7 @@ def preprocess_features(df, target_column):
     }
     df['AJ29_encoded'] = df['AJ29'].map(aj29_map)
 
-    # AC117V2: 大麻使用频率（估算天数）
+   
     ac117v2_days_map = {
         -1: 0,
         1: 0,
