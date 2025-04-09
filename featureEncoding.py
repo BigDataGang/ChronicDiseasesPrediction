@@ -51,7 +51,7 @@ def multi_target_encode_kfold(data, features, target, n_splits=5, seed=42):
 def preprocess_features(df, target_column):
     df = df.copy()
 
-    ### --- SOCIAL2: 生活不适 --- ###
+
     social2_map = {
         -1: 0,
         0: 0,
@@ -60,7 +60,7 @@ def preprocess_features(df, target_column):
     }
     df['SOCIAL2_encoded'] = df['SOCIAL2'].map(social2_map)
 
-    ### --- NUMCIG: 吸烟量 --- ###
+
     numcig_map = {
         1: 0,
         2: 1,
@@ -80,7 +80,6 @@ def preprocess_features(df, target_column):
     }
     df['AC208_encoded'] = df['AC208'].map(ac208_map)
 
-    # AE15A: 吸烟频率（越频繁值越大）
     ae15a_map = {
         1: 2,
         2: 1,
@@ -89,10 +88,10 @@ def preprocess_features(df, target_column):
     }
     df['AE15A_encoded'] = df['AE15A'].map(ae15a_map)
 
-    # MARIT: 婚姻状态
+
     df['MARIT_encoded'] = df['MARIT'].replace({1: 0, 2: 1, 3: 2})
 
-    # AJ29: 紧张频率（越紧张值越大）
+
     aj29_map = {
         1: 5,
         2: 4,
@@ -115,7 +114,7 @@ def preprocess_features(df, target_column):
     }
     df['AC117V2_days'] = df['AC117V2'].map(ac117v2_days_map)
 
-    # SRAGE_P1: 年龄段 → 中位数
+
     srage_map = {
         18: 21.5,
         26: 27.5,
@@ -134,7 +133,7 @@ def preprocess_features(df, target_column):
     }
     df['SRAGE_encoded'] = df['SRAGE_P1'].map(srage_map)
 
-    # RBMI: BMI等级（顺序编码）
+ 
     rbmi_map = {
         1: 0,  # UNDERWEIGHT
         2: 1,  # NORMAL
@@ -143,7 +142,7 @@ def preprocess_features(df, target_column):
     }
     df['RBMI_encoded'] = df['RBMI'].map(rbmi_map)
 
-    # 高维类别特征：目标编码
+   
     high_card_features = ['OCCMAIN2', 'OMBSRR_P1', 'HOUSETYPE']
     for col in high_card_features:
         df[col] = df[col].replace(99, np.nan)
