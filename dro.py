@@ -36,7 +36,7 @@ def drop_dont_know(df, target_columns):
 def preprocess_features(df):
     df = df.copy()
 
-    ### --- SOCIAL2: 生活不适 --- ###
+    ### --- SOCIAL2: life uncomfortable --- ###
     social2_map = {
         -1: 0,
         0: 0,
@@ -45,7 +45,7 @@ def preprocess_features(df):
     }
     df['SOCIAL2'] = df['SOCIAL2'].map(social2_map)
 
-    ### --- NUMCIG: 吸烟量 --- ###
+    ### --- NUMCIG: the number of smoking--- ###
     numcig_map = {
         1: 0,
         2: 1,
@@ -56,7 +56,7 @@ def preprocess_features(df):
     }
     df['NUMCIG'] = df['NUMCIG'].map(numcig_map)
 
-    # AC208: 最近饮酒时间（距离越近值越小）
+    # AC208: drinking time
     ac208_map = {
         0: 3,  # Never
         1: 0,
@@ -65,7 +65,7 @@ def preprocess_features(df):
     }
     df['AC208'] = df['AC208'].map(ac208_map)
 
-    # AE15A: 吸烟频率（越频繁值越大）
+    # AE15A: the frequency of smoking
     ae15a_map = {
         1: 2,
         2: 1,
@@ -74,10 +74,10 @@ def preprocess_features(df):
     }
     df['AE15A'] = df['AE15A'].map(ae15a_map)
 
-    # MARIT: 婚姻状态
+    # MARIT: marriage
     df['MARIT'] = df['MARIT'].replace({1: 0, 2: 1, 3: 2})
 
-    # AJ29: 紧张频率（越紧张值越大）
+    # AJ29 the frequence of dress
     aj29_map = {
         1: 5,
         2: 4,
@@ -87,7 +87,7 @@ def preprocess_features(df):
     }
     df['AJ29'] = df['AJ29'].map(aj29_map)
 
-    # AC117V2: 大麻使用频率（估算天数）
+
     ac117v2_days_map = {
         -1: 0,
         1: 0,
@@ -100,7 +100,7 @@ def preprocess_features(df):
     }
     df['AC117V2'] = df['AC117V2'].map(ac117v2_days_map)
 
-    # SRAGE_P1: 年龄段 → 中位数
+
     srage_map = {
         18: 21.5,
         26: 27.5,
@@ -119,7 +119,7 @@ def preprocess_features(df):
     }
     df['SRAGE_P1'] = df['SRAGE_P1'].map(srage_map)
 
-    # RBMI: BMI等级（顺序编码）
+
     rbmi_map = {
         1: 0,  # UNDERWEIGHT
         2: 1,  # NORMAL
@@ -150,10 +150,7 @@ def preprocess_features(df):
     return df
 
 class CHISDataset(torch.utils.data.Dataset):
-    """
-    一个简单的 Dataset：接收 X, y (NumPy)，
-    并在 __getitem__ 返回 (X[i], y[i]).
-    """
+
     def __init__(self, X, y):
         self.X = torch.from_numpy(X)  # shape: (N, d)
         self.y = torch.from_numpy(y)  # shape: (N,)
@@ -164,17 +161,14 @@ class CHISDataset(torch.utils.data.Dataset):
     def __getitem__(self, idx):
         return self.X[idx], self.y[idx]
 
-# ------------------------------
-# 3. 定义 Logistic Regression 模型
-#    (可以改成多层 MLP)
-# ------------------------------
+
 class LogisticRegressionModel(nn.Module):
     def __init__(self, input_dim):
         super().__init__()
-        self.linear = nn.Linear(input_dim, 1)  # 输出1个logit
+        self.linear = nn.Linear(input_dim, 1) 
 
     def forward(self, x):
-        logits = self.linear(x)  # shape: (batch_size, 1)
+        logits = self.linear(x)  
         return logits
 
 class MLP_BN(nn.Module):
@@ -197,9 +191,6 @@ class MLP_BN(nn.Module):
         x = self.out(x)
         return x
 
-# ------------------------------
-# 4. 定义 "KL散度约束 + exponential reweighting" DRO 训练循环
-# ------------------------------
 def dro_train_loop(
     model,
     train_loader,
@@ -208,31 +199,25 @@ def dro_train_loop(
     eta,
     epochs
 ):
-    """
-    在每个 epoch 的每个 batch：
-      1) 计算逐样本 BCE loss
-      2) 使用 exp(eta * loss_i) 做 reweight
-      3) 计算在最坏分布 (p_star) 下的期望损失
-      4) 反向传播
-    """
+
     model.train()
     for epoch in range(epochs):
         epoch_loss = 0.0
         num_batches = 0
 
         for X_batch, y_batch in train_loader:
-            # 前向
+          
             logits = model(X_batch)
-            # 计算普通 BCE loss (每个样本)
-            losses = bce_loss_fn(logits.view(-1), y_batch)  # shape: (batch_size,)
+   
+            losses = bce_loss_fn(logits.view(-1), y_batch) 
 
-            # 核心: KL DRO
+          
             with torch.no_grad():
-                weights = torch.exp(eta * losses)         # (batch_size,)
-                p_star = weights / torch.sum(weights)     # 归一化
-            dro_loss = torch.sum(p_star * losses)         # scalar
+                weights = torch.exp(eta * losses)        
+                p_star = weights / torch.sum(weights)    
+            dro_loss = torch.sum(p_star * losses)       
 
-            # 反向与优化
+       
             optimizer.zero_grad()
             dro_loss.backward()
             optimizer.step()
@@ -240,14 +225,11 @@ def dro_train_loop(
             epoch_loss += dro_loss.item()
             num_batches += 1
 
-        # 可在此打印训练Loss:
+        
         avg_epoch_loss = epoch_loss / num_batches
         if (epoch+1) % 5 == 0:
             print(f"Epoch [{epoch+1}/{epochs}] - DRO Loss: {avg_epoch_loss:.4f}")
 
-# ------------------------------
-# 5. 定义评估函数
-# ------------------------------
 def evaluate_model(model, data_loader):
     model.eval()
     preds_list = []
@@ -255,19 +237,18 @@ def evaluate_model(model, data_loader):
     true_list = []
     with torch.no_grad():
         for X_batch, y_batch in data_loader:
-            logits = model(X_batch).view(-1)     # shape: (batch_size,)
-            probs = torch.sigmoid(logits)        # [0,1], shape: (batch_size,)
-            preds = (probs >= 0.5).float()       # 0或1
+            logits = model(X_batch).view(-1)     
+            probs = torch.sigmoid(logits)       
+            preds = (probs >= 0.5).float()       
             preds_list.append(preds.cpu().numpy())
             probs_list.append(probs.cpu().numpy())
             true_list.append(y_batch.cpu().numpy())
 
-    # 整合各批次结果
     y_pred = np.concatenate(preds_list)
     y_prob = np.concatenate(probs_list)
     y_true = np.concatenate(true_list)
 
-    # 计算常见指标
+
     acc = accuracy_score(y_true, y_pred)
     f1  = f1_score(y_true, y_pred)
     auc = roc_auc_score(y_true, y_prob)
@@ -318,7 +299,7 @@ if __name__ == '__main__':
     data = preprocess_features(data)
     data = data.dropna()
 
-    # 将特征与标签转为 NumPy array
+  
     X = data[SELECTED_FEATURES].values.astype(np.float32)  # shape: (N, d)
     y = data[LABEL_NAME].values.astype(np.float32)  # shape: (N, )
     print(X.shape, y.shape)
@@ -326,7 +307,7 @@ if __name__ == '__main__':
     BATCH_SIZE = 32
     LR = 1e-4
     EPOCHS = 20
-    ETA = 1  # DRO中的 reweight 参数
+    ETA = 1  
     RANDOM_SEED = 42
     NUM_FOLDS = 5
 
@@ -338,11 +319,10 @@ if __name__ == '__main__':
     for train_index, val_index in skf.split(X, y):
         print(f"\n=== Fold {fold_id} ===")
 
-        # 拆分本折训练集 / 验证集
         X_train, X_val = X[train_index], X[val_index]
         y_train, y_val = y[train_index], y[val_index]
 
-        # 构建Dataset + DataLoader
+     
         train_dataset = CHISDataset(X_train, y_train)
         val_dataset = CHISDataset(X_val, y_val)
 
@@ -353,12 +333,12 @@ if __name__ == '__main__':
             val_dataset, batch_size=len(val_dataset), shuffle=False
         )
 
-        # 初始化模型, 优化器, BCE损失
+
         model = MLP_BN(input_dim=X_train.shape[1])
         optimizer = optim.SGD(model.parameters(), lr=LR, weight_decay=1e-4)
-        bce_loss_fn = nn.BCEWithLogitsLoss(reduction='none')  # 保留逐样本loss
+        bce_loss_fn = nn.BCEWithLogitsLoss(reduction='none') 
 
-        # DRO训练
+
         dro_train_loop(
             model=model,
             train_loader=train_loader,
@@ -368,7 +348,7 @@ if __name__ == '__main__':
             epochs=EPOCHS
         )
 
-        # 验证评估
+   
         acc, f1, auc, recall, precision = evaluate_model(model, val_loader)
         torch.save(model.state_dict(), LABEL_NAME+".pth")
         print(f"Fold {fold_id} | Val Acc={acc:.4f}, Recall={recall:.4f}, Precision={precision:.4f}, F1={f1:.4f}, AUC={auc:.4f}")
@@ -376,7 +356,7 @@ if __name__ == '__main__':
 
         fold_id += 1
 
-    # K折结果汇总
+
     all_fold_results = np.array(all_fold_results)  # shape: (NUM_FOLDS, 3)
     mean_acc = all_fold_results[:, 0].mean()
     mean_recall = all_fold_results[:, 1].mean()
