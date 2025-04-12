@@ -35,7 +35,7 @@ services:
     build:
       dockerfile: ollama.Dockerfile
     ports:
-      - "11434:11434"
+      - "11434"
     deploy:
       resources:
         reservations:
